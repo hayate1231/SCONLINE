@@ -1,0 +1,6 @@
+{
+  "name": "さいれんとこねくと",
+  "description": "命を賭した言霊の儀 - オンライン・CPU対戦対応の和風戦略カードゲーム",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,118 @@
+@import "tailwindcss";
+
+@font-face {
+  font-family: 'Shippori Mincho';
+  src: url('/fonts/shippori_mincho_b1.ttf') format('truetype');
+  font-weight: 400 700;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Yuji Syuku';
+  src: url('/fonts/yuji_syuku.ttf') format('truetype');
+  font-weight: 400;
+  font-display: swap;
+}
+
+:root {
+  --kuro: #050811;
+  --kon: #0A1128;
+  --kon-elevated: #101935;
+  --panel-bg: rgba(10, 15, 30, 0.85);
+  --kin: #E5C07B;
+  --kin-dim: #8C6E3B;
+  --kurenai: #C0392B;
+  --kurenai-bright: #FF4D4D;
+  --shira: #F8F9FA;
+  --silver-muted: #B0B8C8;
+  --subtle-border: #283452;
+  --seat-green: #2ECC71;
+  --seat-blue: #3498DB;
+  --seat-red: #E74C3C;
+  --seat-gray: #888888;
+  --seat-purple: #9B59B6;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  background-color: var(--kuro);
+  color: var(--shira);
+  font-family: 'Shippori Mincho', 'Yuji Syuku', 'Hiragino Mincho ProN', 'Yu Mincho', serif;
+}
+
+.font-display-brush {
+  font-family: 'Yuji Syuku', 'Shippori Mincho', serif;
+}
+
+.diagonal-lattice {
+  background-image: repeating-linear-gradient(
+    45deg,
+    rgba(229, 192, 123, 0.04) 0px,
+    rgba(229, 192, 123, 0.04) 1px,
+    transparent 1px,
+    transparent 20px
+  );
+}
+
+@keyframes tapBlink {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.3; }
+}
+
+.animate-tap-blink {
+  animation: tapBlink 2s ease-in-out infinite;
+}
+
+@keyframes damageShake {
+  0%, 100% { transform: translateX(0); }
+  15% { transform: translateX(-10px); }
+  30% { transform: translateX(10px); }
+  45% { transform: translateX(-7px); }
+  60% { transform: translateX(7px); }
+  75% { transform: translateX(-3px); }
+}
+
+.animate-damage-shake {
+  animation: damageShake 320ms cubic-bezier(0.36, 0.07, 0.19, 0.97);
+}
+
+@keyframes cardDealFly {
+  from {
+    opacity: 0.45;
+    transform: translateY(-32px) scale(0.84);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.animate-card-deal {
+  animation: cardDealFly 320ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+@keyframes cardFlipReveal {
+  0% {
+    transform: scaleX(0.05);
+  }
+  100% {
+    transform: scaleX(1);
+  }
+}
+
+.animate-card-flip {
+  animation: cardFlipReveal 220ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-tap-blink,
+  .animate-damage-shake,
+  .animate-card-deal,
+  .animate-card-flip {
+    animation: none !important;
+  }
+}

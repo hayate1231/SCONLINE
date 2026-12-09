@@ -1,0 +1,247 @@
+{
+  "entities": {
+    "PlayerProfile": {
+      "title": "PlayerProfile",
+      "description": "Public online player rating and win/loss record (no PII).",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID matching document ID."
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Player display name."
+        },
+        "avatarCardId": {
+          "type": "string",
+          "description": "Selected card avatar identifier (e.g. お_1 or back)."
+        },
+        "rating": {
+          "type": "integer",
+          "description": "Elo rating starting at 1919."
+        },
+        "wins": {
+          "type": "integer",
+          "description": "Total rated wins."
+        },
+        "losses": {
+          "type": "integer",
+          "description": "Total rated non-first finishes."
+        },
+        "matchesPlayed": {
+          "type": "integer",
+          "description": "Total rated matches completed."
+        },
+        "lastRatedRoomId": {
+          "type": "string",
+          "description": "Most recent roomId applied to rating to prevent duplicate counting."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Creation server timestamp (FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Update server timestamp (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": [
+        "uid",
+        "displayName",
+        "rating",
+        "wins",
+        "losses",
+        "matchesPlayed",
+        "lastRatedRoomId",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "OnlineRoom": {
+      "title": "OnlineRoom",
+      "description": "Multiplayer match room coordinating lobby, turn phases, seats, discards, rating flag, and showdown results.",
+      "type": "object",
+      "properties": {
+        "roomCode": {
+          "type": "string",
+          "description": "6-character alphanumeric room code matching document ID."
+        },
+        "mode": {
+          "type": "string",
+          "enum": ["private", "random"],
+          "description": "Matchmaking mode."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["waiting", "playing", "finished"],
+          "description": "Lifecycle state of the room."
+        },
+        "phase": {
+          "type": "string",
+          "enum": ["DISCARD", "REVEAL", "RECYCLE", "SHOWDOWN", "GAME_OVER"],
+          "description": "Current turn phase."
+        },
+        "hostId": {
+          "type": "string",
+          "description": "UID of the room host who coordinates deck and phase transitions."
+        },
+        "ratedMatch": {
+          "type": "boolean",
+          "description": "True only when all seats are human players (no CPUs)."
+        },
+        "memberUids": {
+          "type": "array",
+          "description": "UIDs of joined human players (1 to 4)."
+        },
+        "seats": {
+          "type": "array",
+          "description": "Ordered list of 1 to 4 player/CPU seats with HP, rating, ratingDelta, discard piles, and showdown evaluations."
+        },
+        "deckCount": {
+          "type": "integer",
+          "description": "Remaining card count in the current round deck (0 to 54)."
+        },
+        "roundNumber": {
+          "type": "integer",
+          "description": "Current round counter starting from 0 in waiting, 1+ in playing."
+        },
+        "initialHp": {
+          "type": "integer",
+          "description": "Starting HP configured by the host (1 to 100)."
+        },
+        "phaseTimeoutSec": {
+          "type": "integer",
+          "description": "Seconds allowed per interactive phase before auto-advance (10 to 120)."
+        },
+        "winnerName": {
+          "type": "string",
+          "description": "Display name of winner when finished."
+        },
+        "winnerUid": {
+          "type": "string",
+          "description": "UID of winner when finished, or empty for CPU/draw."
+        },
+        "phaseStartedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when current phase started (FieldValue.serverTimestamp())."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Creation server timestamp (FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last update server timestamp (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": [
+        "roomCode",
+        "mode",
+        "status",
+        "phase",
+        "hostId",
+        "ratedMatch",
+        "memberUids",
+        "seats",
+        "deckCount",
+        "roundNumber",
+        "initialHp",
+        "phaseTimeoutSec",
+        "winnerName",
+        "winnerUid",
+        "phaseStartedAt",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SecretDeck": {
+      "title": "SecretDeck",
+      "description": "Host-only document storing the shuffled deck and all seats' private hands.",
+      "type": "object",
+      "properties": {
+        "hostId": { "type": "string" },
+        "deck": { "type": "array" },
+        "roundHands": { "type": "object" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["hostId", "deck", "roundHands", "updatedAt"]
+    },
+    "PrivateHand": {
+      "title": "PrivateHand",
+      "description": "Per-player private hand document readable only by the owning player and the host.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "hostId": { "type": "string" },
+        "seatIndex": { "type": "integer" },
+        "roundNumber": { "type": "integer" },
+        "cards": { "type": "array" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "hostId", "seatIndex", "roundNumber", "cards", "updatedAt"]
+    },
+    "PlayerSubmission": {
+      "title": "PlayerSubmission",
+      "description": "Player action submissions for DISCARD and RECYCLE phases.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "hostId": { "type": "string" },
+        "seatIndex": { "type": "integer" },
+        "roundNumber": { "type": "integer" },
+        "phase": { "type": "string", "enum": ["DISCARD", "RECYCLE"] },
+        "selectedIndices": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "hostId", "seatIndex", "roundNumber", "phase", "selectedIndices", "createdAt", "updatedAt"]
+    },
+    "Announcement": {
+      "title": "Announcement",
+      "description": "Read-only game announcement or event notice.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "body": { "type": "string" },
+        "category": { "type": "string" },
+        "publishedLabel": { "type": "string" },
+        "priority": { "type": "integer" },
+        "active": { "type": "boolean" },
+        "publishedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "body", "category", "publishedLabel", "priority", "active", "publishedAt"]
+    }
+  },
+  "firestore": {
+    "/announcements/{announcementId}": {
+      "schema": { "$ref": "#/entities/Announcement" },
+      "description": "Published read-only announcements."
+    },
+    "/player_profiles/{uid}": {
+      "schema": { "$ref": "#/entities/PlayerProfile" },
+      "description": "Online rating and win/loss profile per user."
+    },
+    "/rooms/{roomId}": {
+      "schema": { "$ref": "#/entities/OnlineRoom" },
+      "description": "Multiplayer room state."
+    },
+    "/rooms/{roomId}/secret/{docId}": {
+      "schema": { "$ref": "#/entities/SecretDeck" },
+      "description": "Host-private deck and hand state."
+    },
+    "/rooms/{roomId}/hands/{seatUid}": {
+      "schema": { "$ref": "#/entities/PrivateHand" },
+      "description": "Per-player private hand."
+    },
+    "/rooms/{roomId}/submissions/{submissionId}": {
+      "schema": { "$ref": "#/entities/PlayerSubmission" },
+      "description": "Player action submissions."
+    }
+  }
+}

@@ -1,0 +1,366 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Pillar 4.1: Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Reusable hardened primitives
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    // --- Validation Helpers ---
+    function isValidPlayerProfile(data) {
+      return data.keys().hasAll([
+               'uid', 'displayName', 'rating', 'wins', 'losses',
+               'matchesPlayed', 'lastRatedRoomId', 'createdAt', 'updatedAt'
+             ]) &&
+             data.keys().hasOnly([
+               'uid', 'displayName', 'avatarCardId', 'rating', 'wins', 'losses',
+               'matchesPlayed', 'lastRatedRoomId', 'createdAt', 'updatedAt'
+             ]) &&
+             data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128 &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 10 &&
+             (!('avatarCardId' in data) || (data.avatarCardId is string && data.avatarCardId.size() >= 1 && data.avatarCardId.size() <= 32)) &&
+             data.rating is int && data.rating >= 100 && data.rating <= 5000 &&
+             data.wins is int && data.wins >= 0 && data.wins <= 100000 &&
+             data.losses is int && data.losses >= 0 && data.losses <= 100000 &&
+             data.matchesPlayed is int && data.matchesPlayed >= 0 && data.matchesPlayed <= 200000 &&
+             data.lastRatedRoomId is string && data.lastRatedRoomId.size() <= 128 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidRoom(data) {
+      return data.keys().hasAll([
+               'roomCode', 'mode', 'status', 'phase', 'hostId', 'ratedMatch', 'memberUids', 'seats',
+               'deckCount', 'roundNumber', 'initialHp', 'phaseTimeoutSec',
+               'winnerName', 'winnerUid', 'phaseStartedAt', 'createdAt', 'updatedAt'
+             ]) &&
+             data.keys().hasOnly([
+               'roomCode', 'mode', 'status', 'phase', 'hostId', 'ratedMatch', 'memberUids', 'seats',
+               'deckCount', 'roundNumber', 'initialHp', 'phaseTimeoutSec',
+               'winnerName', 'winnerUid', 'phaseStartedAt', 'createdAt', 'updatedAt'
+             ]) &&
+             data.roomCode is string && data.roomCode.size() >= 4 && data.roomCode.size() <= 12 &&
+             data.mode in ['private', 'random'] &&
+             data.status in ['waiting', 'playing', 'finished'] &&
+             data.phase in ['DISCARD', 'REVEAL', 'RECYCLE', 'SHOWDOWN', 'GAME_OVER'] &&
+             data.hostId is string && data.hostId.size() >= 1 && data.hostId.size() <= 128 &&
+             data.ratedMatch is bool &&
+             data.memberUids is list && data.memberUids.size() >= 1 && data.memberUids.size() <= 4 &&
+             data.memberUids[0] is string &&
+             data.seats is list && data.seats.size() >= 1 && data.seats.size() <= 4 &&
+             data.seats[0] is map &&
+             data.deckCount is int && data.deckCount >= 0 && data.deckCount <= 54 &&
+             data.roundNumber is int && data.roundNumber >= 0 && data.roundNumber <= 999 &&
+             data.initialHp is int && data.initialHp >= 1 && data.initialHp <= 100 &&
+             data.phaseTimeoutSec is int && data.phaseTimeoutSec >= 10 && data.phaseTimeoutSec <= 120 &&
+             data.winnerName is string && data.winnerName.size() <= 64 &&
+             data.winnerUid is string && data.winnerUid.size() <= 128 &&
+             data.phaseStartedAt is timestamp && data.phaseStartedAt <= request.time &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidSecretDeck(data) {
+      return data.keys().hasAll(['hostId', 'deck', 'roundHands', 'updatedAt']) &&
+             data.keys().hasOnly(['hostId', 'deck', 'roundHands', 'updatedAt']) &&
+             data.hostId is string && data.hostId.size() >= 1 && data.hostId.size() <= 128 &&
+             data.deck is list && data.deck.size() <= 54 &&
+             (data.deck.size() == 0 || data.deck[0] is map) &&
+             data.roundHands is map && data.roundHands.keys().size() <= 4 &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidPrivateHand(data) {
+      return data.keys().hasAll(['uid', 'hostId', 'seatIndex', 'roundNumber', 'cards', 'updatedAt']) &&
+             data.keys().hasOnly(['uid', 'hostId', 'seatIndex', 'roundNumber', 'cards', 'updatedAt']) &&
+             data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128 &&
+             data.hostId is string && data.hostId.size() >= 1 && data.hostId.size() <= 128 &&
+             data.seatIndex is int && data.seatIndex >= 0 && data.seatIndex <= 3 &&
+             data.roundNumber is int && data.roundNumber >= 0 && data.roundNumber <= 999 &&
+             data.cards is list && data.cards.size() <= 10 &&
+             (data.cards.size() == 0 || data.cards[0] is map) &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidSubmission(data) {
+      return data.keys().hasAll(['uid', 'hostId', 'seatIndex', 'roundNumber', 'phase', 'selectedIndices', 'createdAt', 'updatedAt']) &&
+             data.keys().hasOnly(['uid', 'hostId', 'seatIndex', 'roundNumber', 'phase', 'selectedIndices', 'createdAt', 'updatedAt']) &&
+             data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128 &&
+             data.hostId is string && data.hostId.size() >= 1 && data.hostId.size() <= 128 &&
+             data.seatIndex is int && data.seatIndex >= 0 && data.seatIndex <= 3 &&
+             data.roundNumber is int && data.roundNumber >= 1 && data.roundNumber <= 999 &&
+             data.phase in ['DISCARD', 'RECYCLE'] &&
+             data.selectedIndices is list && data.selectedIndices.size() <= 5 &&
+             (data.selectedIndices.size() == 0 || data.selectedIndices[0] is int) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    // --- Collection: /announcements/{announcementId} (Read-only curated notices) ---
+    match /announcements/{announcementId} {
+      allow get: if isSignedIn() && isValidId(announcementId) &&
+                   (resource == null || existing().active == true);
+      allow list: if isSignedIn() &&
+                    existing().active == true &&
+                    request.query.limit != null &&
+                    request.query.limit <= 20;
+      allow create, update, delete: if false;
+    }
+
+    // --- Collection: /player_profiles/{uid} (No PII: public rating & leaderboard) ---
+    match /player_profiles/{uid} {
+      allow get: if isSignedIn() && isValidId(uid);
+
+      // Bounded leaderboard query only (prevents unbounded collection scraping)
+      allow list: if isSignedIn() &&
+                    existing().rating >= 100 &&
+                    request.query.limit != null &&
+                    request.query.limit <= 50;
+
+      allow create: if isSignedIn() &&
+                       isValidId(uid) &&
+                       request.auth.uid == uid &&
+                       isValidPlayerProfile(incoming()) &&
+                       incoming().uid == uid &&
+                       incoming().rating == 1919 &&
+                       incoming().wins == 0 &&
+                       incoming().losses == 0 &&
+                       incoming().matchesPlayed == 0 &&
+                       incoming().lastRatedRoomId == '';
+
+      allow update: if isSignedIn() &&
+                       isValidId(uid) &&
+                       request.auth.uid == uid &&
+                       isValidPlayerProfile(incoming()) &&
+                       incoming().uid == existing().uid &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         // Action 1: Refresh display name and/or card avatar only
+                         incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'avatarCardId', 'updatedAt']) ||
+                         // Action 2: Apply rating delta once per finished rated human match
+                         (
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'displayName', 'avatarCardId', 'rating', 'wins', 'losses',
+                             'matchesPlayed', 'lastRatedRoomId', 'updatedAt'
+                           ]) &&
+                           incoming().lastRatedRoomId != existing().lastRatedRoomId &&
+                           incoming().lastRatedRoomId.size() >= 4 &&
+                           incoming().matchesPlayed == existing().matchesPlayed + 1 &&
+                           incoming().wins >= existing().wins && incoming().wins <= existing().wins + 1 &&
+                           incoming().losses >= existing().losses && incoming().losses <= existing().losses + 1 &&
+                           incoming().rating >= existing().rating - 64 &&
+                           incoming().rating <= existing().rating + 64 &&
+                           exists(/databases/$(database)/documents/rooms/$(incoming().lastRatedRoomId)) &&
+                           get(/databases/$(database)/documents/rooms/$(incoming().lastRatedRoomId)).data.status == 'finished' &&
+                           get(/databases/$(database)/documents/rooms/$(incoming().lastRatedRoomId)).data.ratedMatch == true &&
+                           request.auth.uid in get(/databases/$(database)/documents/rooms/$(incoming().lastRatedRoomId)).data.memberUids
+                         )
+                       );
+
+      allow delete: if false;
+    }
+
+    // --- Collection: /rooms/{roomId} ---
+    match /rooms/{roomId} {
+      allow get: if isSignedIn() && isValidId(roomId) && (
+                   resource == null ||
+                   request.auth.uid in existing().memberUids ||
+                   existing().status == 'waiting'
+                 );
+
+      // Pillar 8: Random match list or user's own rooms
+      allow list: if isSignedIn() && (
+                    request.auth.uid in existing().memberUids ||
+                    (existing().status == 'waiting' && existing().mode == 'random')
+                  );
+
+      allow create: if isSignedIn() &&
+                       isValidId(roomId) &&
+                       isValidRoom(incoming()) &&
+                       incoming().roomCode == roomId &&
+                       incoming().hostId == request.auth.uid &&
+                       incoming().status == 'waiting' &&
+                       incoming().memberUids.size() == 1 &&
+                       incoming().memberUids[0] == request.auth.uid;
+
+      allow update: if isSignedIn() &&
+                       isValidId(roomId) &&
+                       isValidRoom(incoming()) &&
+                       existing().status != 'finished' &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().hostId == existing().hostId &&
+                       incoming().roomCode == existing().roomCode &&
+                       incoming().mode == existing().mode &&
+                       (
+                         // Action 1: Join waiting room
+                         (
+                           existing().status == 'waiting' &&
+                           !(request.auth.uid in existing().memberUids) &&
+                           request.auth.uid in incoming().memberUids &&
+                           incoming().memberUids.size() == existing().memberUids.size() + 1 &&
+                           existing().seats.size() < 4 &&
+                           incoming().seats.size() == existing().seats.size() + 1 &&
+                           incoming().ratedMatch == existing().ratedMatch &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'seats', 'updatedAt'])
+                         ) ||
+                         // Action 2: Non-host leaves waiting room
+                         (
+                           existing().status == 'waiting' &&
+                           request.auth.uid in existing().memberUids &&
+                           request.auth.uid != existing().hostId &&
+                           !(request.auth.uid in incoming().memberUids) &&
+                           incoming().memberUids.size() == existing().memberUids.size() - 1 &&
+                           incoming().ratedMatch == existing().ratedMatch &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'seats', 'updatedAt'])
+                         ) ||
+                         // Action 3: Host updates waiting lobby (CPU add/remove, HP, timeout, start, or cancel)
+                         (
+                           request.auth.uid == existing().hostId &&
+                           existing().status == 'waiting' &&
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'seats', 'ratedMatch', 'initialHp', 'phaseTimeoutSec', 'status', 'phase',
+                             'roundNumber', 'deckCount', 'phaseStartedAt', 'winnerName', 'winnerUid', 'updatedAt'
+                           ])
+                         ) ||
+                         // Action 4: Host advances playing match state (ratedMatch is immutable mid-game)
+                         (
+                           request.auth.uid == existing().hostId &&
+                           existing().status == 'playing' &&
+                           incoming().ratedMatch == existing().ratedMatch &&
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'seats', 'status', 'phase', 'roundNumber', 'deckCount',
+                             'phaseStartedAt', 'winnerName', 'winnerUid', 'updatedAt'
+                           ])
+                         ) ||
+                         // Action 5: Member forfeits mid-game
+                         (
+                           request.auth.uid in existing().memberUids &&
+                           existing().status == 'playing' &&
+                           incoming().ratedMatch == existing().ratedMatch &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['seats', 'updatedAt'])
+                         )
+                       );
+
+      allow delete: if false;
+
+      // --- Subcollection: /rooms/{roomId}/secret/{docId} ---
+      match /secret/{docId} {
+        allow get: if isSignedIn() && isValidId(roomId) && isValidId(docId) && (
+                       (
+                         resource == null &&
+                         exists(/databases/$(database)/documents/rooms/$(roomId)) &&
+                         get(/databases/$(database)/documents/rooms/$(roomId)).data.hostId == request.auth.uid
+                       ) ||
+                       (resource != null && existing().hostId == request.auth.uid)
+                     );
+
+        allow list: if false;
+
+        allow create: if isSignedIn() &&
+                         isValidId(roomId) &&
+                         isValidId(docId) &&
+                         isValidSecretDeck(incoming()) &&
+                         incoming().hostId == request.auth.uid &&
+                         exists(/databases/$(database)/documents/rooms/$(roomId)) &&
+                         get(/databases/$(database)/documents/rooms/$(roomId)).data.hostId == request.auth.uid;
+
+        allow update: if isSignedIn() &&
+                         isValidId(roomId) &&
+                         isValidId(docId) &&
+                         isValidSecretDeck(incoming()) &&
+                         existing().hostId == request.auth.uid &&
+                         incoming().hostId == existing().hostId &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['deck', 'roundHands', 'updatedAt']);
+
+        allow delete: if false;
+      }
+
+      // --- Subcollection: /rooms/{roomId}/hands/{seatUid} ---
+      match /hands/{seatUid} {
+        allow get: if isSignedIn() && isValidId(roomId) && isValidId(seatUid) &&
+                     (request.auth.uid == seatUid || existing().hostId == request.auth.uid);
+
+        allow list: if false;
+
+        allow create: if isSignedIn() &&
+                         isValidId(roomId) &&
+                         isValidId(seatUid) &&
+                         isValidPrivateHand(incoming()) &&
+                         incoming().uid == seatUid &&
+                         incoming().hostId == request.auth.uid &&
+                         exists(/databases/$(database)/documents/rooms/$(roomId)) &&
+                         get(/databases/$(database)/documents/rooms/$(roomId)).data.hostId == request.auth.uid;
+
+        allow update: if isSignedIn() &&
+                         isValidId(roomId) &&
+                         isValidId(seatUid) &&
+                         isValidPrivateHand(incoming()) &&
+                         existing().hostId == request.auth.uid &&
+                         incoming().hostId == existing().hostId &&
+                         incoming().uid == existing().uid &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['seatIndex', 'roundNumber', 'cards', 'updatedAt']);
+
+        allow delete: if false;
+      }
+
+      // --- Subcollection: /rooms/{roomId}/submissions/{submissionId} ---
+      match /submissions/{submissionId} {
+        allow get: if isSignedIn() && isValidId(roomId) && isValidId(submissionId) && (
+                       (
+                         resource == null &&
+                         exists(/databases/$(database)/documents/rooms/$(roomId)) &&
+                         request.auth.uid in get(/databases/$(database)/documents/rooms/$(roomId)).data.memberUids
+                       ) ||
+                       (
+                         resource != null &&
+                         (existing().uid == request.auth.uid || existing().hostId == request.auth.uid)
+                       )
+                     );
+
+        allow list: if isSignedIn() &&
+                      (existing().hostId == request.auth.uid || existing().uid == request.auth.uid);
+
+        allow create: if isSignedIn() &&
+                         isValidId(roomId) &&
+                         isValidId(submissionId) &&
+                         isValidSubmission(incoming()) &&
+                         incoming().uid == request.auth.uid &&
+                         exists(/databases/$(database)/documents/rooms/$(roomId)) &&
+                         request.auth.uid in get(/databases/$(database)/documents/rooms/$(roomId)).data.memberUids &&
+                         incoming().hostId == get(/databases/$(database)/documents/rooms/$(roomId)).data.hostId;
+
+        allow update: if isSignedIn() &&
+                         isValidId(roomId) &&
+                         isValidId(submissionId) &&
+                         isValidSubmission(incoming()) &&
+                         existing().uid == request.auth.uid &&
+                         incoming().uid == existing().uid &&
+                         incoming().hostId == existing().hostId &&
+                         incoming().seatIndex == existing().seatIndex &&
+                         incoming().roundNumber == existing().roundNumber &&
+                         incoming().phase == existing().phase &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['selectedIndices', 'updatedAt']);
+
+        allow delete: if false;
+      }
+    }
+  }
+}
